@@ -5,7 +5,9 @@ from typing import Optional
 import json, os
 
 # ── CONFIG ────────────────────────────────────────────────────────────────────
-TOKEN = os.environ.get("TOKEN", "TON_TOKEN_ICI")
+TOKEN    = os.environ.get("TOKEN", "TON_TOKEN_ICI")
+GUILD_ID = int(os.environ.get("GUILD_ID", "0"))   # ID de ton serveur Discord
+OWNER_ID = int(os.environ.get("OWNER_ID", "0"))   # Ton ID Discord perso
 
 # Fichier de config persistant (Railway garde le volume)
 CONFIG_FILE = "config.json"
@@ -29,8 +31,16 @@ tree    = bot.tree
 
 @bot.event
 async def on_ready():
-    await tree.sync()
-    print(f"[LCF] {bot.user} en ligne")
+    if GUILD_ID:
+        guild = discord.Object(id=GUILD_ID)
+        tree.copy_global_to(guild=guild)
+        await tree.sync(guild=guild)   # sync instantané sur ton serveur uniquement
+    else:
+        await tree.sync()              # sync global (peut prendre ~1h)
+    print(f"[LCF] {bot.user} en ligne — commandes sync OK")
+
+def is_owner(interaction: discord.Interaction) -> bool:
+    return interaction.user.id == OWNER_ID
 
 @bot.event
 async def on_member_join(member: discord.Member):
@@ -180,6 +190,8 @@ class TicketCloseView(discord.ui.View):
 @app_commands.describe(role="Rôle à donner automatiquement")
 @app_commands.default_permissions(administrator=True)
 async def setup_autorole(interaction: discord.Interaction, role: discord.Role):
+    if OWNER_ID and interaction.user.id != OWNER_ID:
+        await interaction.response.send_message("T'as pas accès.", ephemeral=True); return
     cfg = load_cfg()
     gid = str(interaction.guild_id)
     cfg.setdefault(gid, {})["autorole"] = role.id
@@ -197,6 +209,8 @@ async def setup_autorole(interaction: discord.Interaction, role: discord.Role):
 @app_commands.describe(salon="Salon où envoyer les messages de bienvenue")
 @app_commands.default_permissions(administrator=True)
 async def setup_welcome(interaction: discord.Interaction, salon: discord.TextChannel):
+    if OWNER_ID and interaction.user.id != OWNER_ID:
+        await interaction.response.send_message("T'as pas accès.", ephemeral=True); return
     cfg = load_cfg()
     gid = str(interaction.guild_id)
     cfg.setdefault(gid, {})["welcome_channel"] = salon.id
@@ -221,6 +235,8 @@ async def setup_ticket(
     role_staff: discord.Role,
     categorie: Optional[discord.CategoryChannel] = None
 ):
+    if OWNER_ID and interaction.user.id != OWNER_ID:
+        await interaction.response.send_message("T'as pas accès.", ephemeral=True); return
     cfg = load_cfg()
     gid = str(interaction.guild_id)
     cfg.setdefault(gid, {})["ticket_staff_role"] = role_staff.id
@@ -245,6 +261,8 @@ async def setup_ticket(
 @tree.command(name="setup_info", description="Voir la config actuelle du bot")
 @app_commands.default_permissions(administrator=True)
 async def setup_info(interaction: discord.Interaction):
+    if OWNER_ID and interaction.user.id != OWNER_ID:
+        await interaction.response.send_message("T'as pas accès.", ephemeral=True); return
     cfg  = load_cfg()
     gid  = str(interaction.guild_id)
     gcfg = cfg.get(gid, {})
